@@ -35,6 +35,12 @@ export default function RootLayout({
               <Link href="/hakkinda" className="hover:underline">
                 Hakkında
               </Link>
+              <Link href="/profil" className="hover:underline">
+                Profil
+              </Link>
+              <Link href="/giris" className="hover:underline">
+                Giriş
+              </Link>
               <TemaButonu />
             </div>
           </nav>
