@@ -29,6 +29,9 @@ export default function RootLayout({
               <Link href="/oyunlar" className="hover:underline">
                 Oyunlar
               </Link>
+              <Link href="/gorevler" className="hover:underline">
+                Görevler
+              </Link>
               <Link href="/hakkinda" className="hover:underline">
                 Hakkında
               </Link>
