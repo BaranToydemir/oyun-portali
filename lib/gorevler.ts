@@ -1,4 +1,5 @@
 import "server-only";
+import { sorgu } from "./db";
 
 export interface Gorev {
   id: number;
@@ -9,64 +10,67 @@ export interface Gorev {
   aktif: boolean;
 }
 
-// Şimdilik bellekte. Route Handler'lar ve sayfalar ayrı paketlere derlendiği için
-// veriyi globalThis üzerinde tutuyoruz; böylece hepsi aynı diziyi görür.
-const depo = globalThis as unknown as { gorevler?: Gorev[]; sonId?: number };
-depo.gorevler ??= [
-  {
-    id: 1,
-    baslik: "İlk giriş",
-    aciklama: "Platforma ilk kez giriş yap.",
-    xp: 10,
-    zorluk: "kolay",
-    aktif: true,
-  },
-  {
-    id: 2,
-    baslik: "Quiz ustası",
-    aciklama: "Bir quizi hatasız bitir.",
-    xp: 50,
-    zorluk: "zor",
-    aktif: true,
-  },
-];
-depo.sonId ??= 2;
-const gorevler = depo.gorevler;
+const ALANLAR = "id, baslik, aciklama, xp, zorluk, aktif";
 
 export async function gorevleriListele(
   filtre: { zorluk?: Gorev["zorluk"]; aktif?: boolean } = {}
 ) {
-  return gorevler.filter(
-    (g) =>
-      (filtre.zorluk === undefined || g.zorluk === filtre.zorluk) &&
-      (filtre.aktif === undefined || g.aktif === filtre.aktif)
+  // NULL gelen filtre o koşulu devre dışı bırakır
+  return sorgu<Gorev>(
+    `SELECT ${ALANLAR} FROM gorevler
+     WHERE ($1::text IS NULL OR zorluk = $1)
+       AND ($2::boolean IS NULL OR aktif = $2)
+     ORDER BY id`,
+    [filtre.zorluk ?? null, filtre.aktif ?? null]
   );
 }
 
 export async function gorevGetir(id: number) {
-  return gorevler.find((g) => g.id === id);
+  const [gorev] = await sorgu<Gorev>(
+    `SELECT ${ALANLAR} FROM gorevler WHERE id = $1`,
+    [id]
+  );
+  return gorev;
 }
 
 export async function gorevOlustur(veri: Omit<Gorev, "id">) {
-  depo.sonId = (depo.sonId ?? 0) + 1;
-  const yeni: Gorev = { id: depo.sonId, ...veri };
-  gorevler.push(yeni);
+  const [yeni] = await sorgu<Gorev>(
+    `INSERT INTO gorevler (baslik, aciklama, xp, zorluk, aktif)
+     VALUES ($1, $2, $3, $4, $5) RETURNING ${ALANLAR}`,
+    [veri.baslik, veri.aciklama, veri.xp, veri.zorluk, veri.aktif]
+  );
   return yeni;
 }
 
 export async function gorevGuncelle(
   id: number,
-  degisiklik: Partial<Omit<Gorev, "id">>
+  d: Partial<Omit<Gorev, "id">>
 ) {
-  const gorev = gorevler.find((g) => g.id === id);
-  if (!gorev) return undefined;
-  Object.assign(gorev, degisiklik);
-  return gorev;
+  // Gönderilmeyen alan NULL olur, COALESCE eski değeri korur
+  const [gorev] = await sorgu<Gorev>(
+    `UPDATE gorevler SET
+       baslik = COALESCE($2, baslik),
+       aciklama = COALESCE($3, aciklama),
+       xp = COALESCE($4, xp),
+       zorluk = COALESCE($5, zorluk),
+       aktif = COALESCE($6, aktif)
+     WHERE id = $1 RETURNING ${ALANLAR}`,
+    [
+      id,
+      d.baslik ?? null,
+      d.aciklama ?? null,
+      d.xp ?? null,
+      d.zorluk ?? null,
+      d.aktif ?? null,
+    ]
+  );
+  return gorev; // satır yoksa undefined
 }
 
 export async function gorevSil(id: number) {
-  const sira = gorevler.findIndex((g) => g.id === id);
-  if (sira === -1) return false;
-  gorevler.splice(sira, 1);
-  return true;
+  const silinen = await sorgu(
+    `DELETE FROM gorevler WHERE id = $1 RETURNING id`,
+    [id]
+  );
+  return silinen.length > 0;
 }

@@ -1,4 +1,6 @@
 import "server-only";
+import { sorgu } from "./db";
+import { env } from "./env";
 
 export type Rol = "oyuncu" | "yonetici";
 
@@ -10,29 +12,23 @@ export interface Kullanici {
   rol: Rol;
 }
 
-export interface TamamlananGorev {
-  gorevId: number;
-  baslik: string;
-  xp: number;
-}
-
-// Bellekte (Hafta 11'deki gibi globalThis üzerinde); kendi projenizde veritabanı
-const depo = globalThis as unknown as {
-  kullanicilar?: Kullanici[];
-  sonKullaniciId?: number;
-  tamamlananlar?: Record<number, TamamlananGorev[]>;
-};
-depo.kullanicilar ??= [];
-depo.tamamlananlar ??= {};
-const kullanicilar = depo.kullanicilar;
-const tamamlananlar = depo.tamamlananlar;
+// Sütun adları snake_case, TypeScript alanları camelCase: AS ile eşliyoruz
+const ALANLAR = `id, ad, eposta, parola_hash AS "parolaHash", rol`;
 
 export async function kullaniciBulEposta(eposta: string) {
-  return kullanicilar.find((k) => k.eposta === eposta);
+  const [k] = await sorgu<Kullanici>(
+    `SELECT ${ALANLAR} FROM kullanicilar WHERE eposta = $1`,
+    [eposta]
+  );
+  return k;
 }
 
 export async function kullaniciGetir(id: number) {
-  return kullanicilar.find((k) => k.id === id);
+  const [k] = await sorgu<Kullanici>(
+    `SELECT ${ALANLAR} FROM kullanicilar WHERE id = $1`,
+    [id]
+  );
+  return k;
 }
 
 export async function kullaniciOlustur(veri: {
@@ -40,36 +36,44 @@ export async function kullaniciOlustur(veri: {
   eposta: string;
   parolaHash: string;
 }) {
-  depo.sonKullaniciId = (depo.sonKullaniciId ?? 0) + 1;
-  // .env.local'daki YONETICI_EPOSTA ile kayıt olan kişi yönetici olur
   const rol: Rol =
-    veri.eposta === process.env.YONETICI_EPOSTA ? "yonetici" : "oyuncu";
-  const yeni: Kullanici = { id: depo.sonKullaniciId, ...veri, rol };
-  kullanicilar.push(yeni);
+    veri.eposta === env.YONETICI_EPOSTA ? "yonetici" : "oyuncu";
+  const [yeni] = await sorgu<Kullanici>(
+    `INSERT INTO kullanicilar (ad, eposta, parola_hash, rol)
+     VALUES ($1, $2, $3, $4) RETURNING ${ALANLAR}`,
+    [veri.ad, veri.eposta, veri.parolaHash, rol]
+  );
   return yeni;
 }
 
+// Yönetim paneli için: parola hash'i SEÇİLMEZ
+export async function kullanicilariListele() {
+  return sorgu<{
+    id: number;
+    ad: string;
+    eposta: string;
+    rol: Rol;
+    toplamXp: number;
+  }>(
+    `SELECT k.id, k.ad, k.eposta, k.rol, COALESCE(SUM(t.xp), 0)::int AS "toplamXp"
+     FROM kullanicilar k LEFT JOIN tamamlamalar t ON t.kullanici_id = k.id
+     GROUP BY k.id ORDER BY k.id`
+  );
+}
+
+export async function rolDegistir(id: number, rol: Rol) {
+  const satirlar = await sorgu(
+    `UPDATE kullanicilar SET rol = $2 WHERE id = $1 RETURNING id`,
+    [id, rol]
+  );
+  return satirlar.length > 0;
+}
+
+// API ucu (PATCH /api/kullanicilar/[id]) için güncellenen DTO döner
 export async function kullaniciRolGuncelle(id: number, rol: Rol) {
-  const kullanici = kullanicilar.find((k) => k.id === id);
-  if (!kullanici) return undefined;
-  kullanici.rol = rol;
-  return kullanici;
-}
-
-export async function gorevTamamlamaKaydet(
-  kullaniciId: number,
-  gorev: TamamlananGorev
-) {
-  const liste = (tamamlananlar[kullaniciId] ??= []);
-  if (liste.some((t) => t.gorevId === gorev.gorevId)) {
-    return false; // aynı kullanıcı aynı görevi zaten tamamlamış
-  }
-  liste.push(gorev);
-  return true;
-}
-
-export async function kullaniciTamamlananlariGetir(
-  kullaniciId: number
-): Promise<TamamlananGorev[]> {
-  return tamamlananlar[kullaniciId] ?? [];
+  const [guncel] = await sorgu<{ id: number; ad: string; rol: Rol }>(
+    `UPDATE kullanicilar SET rol = $2 WHERE id = $1 RETURNING id, ad, rol`,
+    [id, rol]
+  );
+  return guncel;
 }

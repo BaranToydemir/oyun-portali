@@ -1,5 +1,5 @@
 import { girisGerekli } from "@/lib/dal";
-import { kullaniciTamamlananlariGetir } from "@/lib/kullanicilar";
+import { kullaniciTamamlananlariGetir } from "@/lib/tamamlama";
 import { cikisYap } from "../hesap/actions";
 
 export default async function ProfilSayfasi() {

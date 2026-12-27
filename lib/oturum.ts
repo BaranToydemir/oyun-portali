@@ -2,10 +2,11 @@ import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import type { Rol } from "./kullanicilar";
+import { env } from "./env";
 
 export type OturumVerisi = { kullaniciId: number; rol: Rol };
 
-const anahtar = new TextEncoder().encode(process.env.OTURUM_ANAHTARI);
+const anahtar = new TextEncoder().encode(env.OTURUM_ANAHTARI);
 const YEDI_GUN = 7 * 24 * 60 * 60 * 1000;
 
 // JWT imzalanır, şifrelenmez: içeriğini herkes okuyabilir, ama kimse değiştiremez

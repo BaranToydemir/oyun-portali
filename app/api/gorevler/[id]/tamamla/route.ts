@@ -1,6 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { gorevGetir } from "@/lib/gorevler";
-import { gorevTamamlamaKaydet } from "@/lib/kullanicilar";
+import { gorevTamamla } from "@/lib/tamamlama";
 import { hata, idOku, yetkiKontrol } from "@/lib/api";
 
 type Baglam = { params: Promise<{ id: string }> };
@@ -13,20 +12,18 @@ export async function POST(_request: Request, { params }: Baglam) {
   const id = idOku((await params).id);
   if (id === null) return hata(400, "Geçersiz id");
 
-  const gorev = await gorevGetir(id);
-  if (!gorev) return hata(404, "Görev bulunamadı");
-  if (!gorev.aktif) return hata(409, "Pasif görev tamamlanamaz");
+  const sonuc = await gorevTamamla(yetki.kullanici.id, id);
+  if (sonuc.durum === "yok")
+    return hata(404, "Görev bulunamadı veya aktif değil");
+  if (sonuc.durum === "zaten") return hata(409, "Bu görevi zaten tamamladınız");
+  if (sonuc.durum === "sinir")
+    return hata(429, "Son 24 saatte en fazla 5 görev tamamlayabilirsiniz");
 
-  const kaydedildi = await gorevTamamlamaKaydet(yetki.kullanici.id, {
-    gorevId: gorev.id,
-    baslik: gorev.baslik,
-    xp: gorev.xp,
-  });
-  if (!kaydedildi) return hata(409, "Bu görevi zaten tamamladınız");
-
+  revalidatePath("/gorevler");
   revalidatePath("/profil");
+  revalidatePath("/liderlik");
   return Response.json({
     oyuncu: yetki.kullanici.ad,
-    kazanilanXp: gorev.xp,
+    kazanilanXp: sonuc.xp,
   });
 }

@@ -3,10 +3,11 @@
 import * as z from "zod";
 import { redirect } from "next/navigation";
 import { KayitSemasi, GirisSemasi } from "@/lib/semalar";
-import { kullaniciBulEposta, kullaniciOlustur } from "@/lib/kullanicilar";
+import { kullaniciOlustur } from "@/lib/kullanicilar";
 import { parolaHashle } from "@/lib/parola";
 import { oturumOlustur, oturumSil } from "@/lib/oturum";
 import { kimlikDogrula } from "@/lib/dal";
+import { basarisizDeneme, denemeleriSifirla, engelliMi } from "@/lib/sinir";
 
 export type HesapDurumu = {
   hatalar?: Partial<Record<string, string[]>>;
@@ -30,14 +31,22 @@ export async function kayitOl(
     return { hatalar: z.flattenError(sonuc.error).fieldErrors, degerler };
 
   const { ad, eposta, parola } = sonuc.data;
-  if (await kullaniciBulEposta(eposta))
-    return { mesaj: "Bu e-posta ile kayıtlı bir hesap var.", degerler };
 
-  const kullanici = await kullaniciOlustur({
-    ad,
-    eposta,
-    parolaHash: await parolaHashle(parola),
-  });
+  let kullanici;
+  try {
+    kullanici = await kullaniciOlustur({
+      ad,
+      eposta,
+      parolaHash: await parolaHashle(parola),
+    });
+  } catch (e) {
+    // 23505 = UNIQUE ihlali: aynı anda iki kayıt isteği gelirse veritabanı ikincisini reddeder
+    if ((e as { code?: string }).code === "23505") {
+      return { mesaj: "Bu e-posta ile kayıtlı bir hesap var.", degerler };
+    }
+    throw e;
+  }
+
   await oturumOlustur({ kullaniciId: kullanici.id, rol: kullanici.rol });
   redirect("/profil");
 }
@@ -56,10 +65,22 @@ export async function girisYap(
   if (!sonuc.success)
     return { hatalar: z.flattenError(sonuc.error).fieldErrors, degerler };
 
-  const kullanici = await kimlikDogrula(sonuc.data.eposta, sonuc.data.parola);
-  // Hangisinin yanlış olduğunu söylemiyoruz: e-posta mı, parola mı
-  if (!kullanici) return { mesaj: "E-posta veya parola hatalı.", degerler };
+  const { eposta, parola } = sonuc.data;
+  if (engelliMi(eposta)) {
+    return {
+      mesaj: "Çok fazla hatalı deneme. Lütfen 15 dakika sonra tekrar deneyin.",
+      degerler,
+    };
+  }
 
+  const kullanici = await kimlikDogrula(eposta, parola);
+  // Hangisinin yanlış olduğunu söylemiyoruz: e-posta mı, parola mı
+  if (!kullanici) {
+    basarisizDeneme(eposta);
+    return { mesaj: "E-posta veya parola hatalı.", degerler };
+  }
+
+  denemeleriSifirla(eposta);
   await oturumOlustur({ kullaniciId: kullanici.id, rol: kullanici.rol });
   redirect("/profil");
 }

@@ -3,6 +3,7 @@ import { GirisSemasi } from "@/lib/semalar";
 import { kimlikDogrula, mevcutKullanici } from "@/lib/dal";
 import { oturumOlustur, oturumSil } from "@/lib/oturum";
 import { govdeOku, hata } from "@/lib/api";
+import { basarisizDeneme, denemeleriSifirla, engelliMi } from "@/lib/sinir";
 
 // GET /api/oturum → giriş yapmış kullanıcı
 export async function GET() {
@@ -21,9 +22,16 @@ export async function POST(request: Request) {
   if (!sonuc.success)
     return hata(400, "Geçersiz girdi", z.flattenError(sonuc.error).fieldErrors);
 
-  const kullanici = await kimlikDogrula(sonuc.data.eposta, sonuc.data.parola);
-  if (!kullanici) return hata(401, "E-posta veya parola hatalı");
+  const { eposta, parola } = sonuc.data;
+  if (engelliMi(eposta)) return hata(429, "Çok fazla hatalı deneme");
 
+  const kullanici = await kimlikDogrula(eposta, parola);
+  if (!kullanici) {
+    basarisizDeneme(eposta);
+    return hata(401, "E-posta veya parola hatalı");
+  }
+
+  denemeleriSifirla(eposta);
   await oturumOlustur({ kullaniciId: kullanici.id, rol: kullanici.rol });
   return Response.json({
     id: kullanici.id,

@@ -1,12 +1,18 @@
 "use client";
 
 import { useActionState } from "react";
-import { gorevEkle, type FormDurumu } from "../actions";
+import type { FormDurumu } from "./actions";
 
-const baslangic: FormDurumu = {};
+type Props = {
+  eylem: (onceki: FormDurumu, formData: FormData) => Promise<FormDurumu>;
+  baslangic?: Record<string, string>; // düzenlemede görevin mevcut değerleri
+  dugme: string;
+};
 
-export default function GorevFormu() {
-  const [durum, formAction, bekliyor] = useActionState(gorevEkle, baslangic);
+export default function GorevFormu({ eylem, baslangic, dugme }: Props) {
+  const [durum, formAction, bekliyor] = useActionState(eylem, {
+    degerler: baslangic,
+  });
   const h = durum.hatalar;
   const d = durum.degerler;
 
@@ -61,7 +67,12 @@ export default function GorevFormu() {
       </label>
 
       <label className="flex items-center gap-2">
-        <input name="aktif" type="checkbox" defaultChecked /> Aktif
+        <input
+          name="aktif"
+          type="checkbox"
+          defaultChecked={(d?.aktif ?? "on") === "on"}
+        />{" "}
+        Aktif
       </label>
 
       {durum.mesaj && <p className="text-red-600">{durum.mesaj}</p>}
@@ -70,7 +81,7 @@ export default function GorevFormu() {
         disabled={bekliyor}
         className="bg-blue-600 text-white p-2 rounded disabled:opacity-50 cursor-pointer"
       >
-        {bekliyor ? "Kaydediliyor…" : "Görevi ekle"}
+        {bekliyor ? "Kaydediliyor…" : dugme}
       </button>
     </form>
   );

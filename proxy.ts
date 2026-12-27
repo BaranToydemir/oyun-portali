@@ -9,8 +9,9 @@ export async function proxy(request: NextRequest) {
   if (!oturum) {
     return NextResponse.redirect(new URL("/giris", request.nextUrl));
   }
+  const yol = request.nextUrl.pathname;
   if (
-    request.nextUrl.pathname.startsWith("/gorevler/yeni") &&
+    (yol.startsWith("/gorevler/yeni") || yol.startsWith("/yonetim")) &&
     oturum.rol !== "yonetici"
   ) {
     return NextResponse.redirect(new URL("/gorevler", request.nextUrl));
@@ -19,5 +20,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/profil", "/gorevler/yeni"],
+  matcher: ["/profil", "/gorevler/:path*", "/yonetim/:path*"],
 };

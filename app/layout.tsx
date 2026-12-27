@@ -32,6 +32,12 @@ export default function RootLayout({
               <Link href="/gorevler" className="hover:underline">
                 Görevler
               </Link>
+              <Link href="/liderlik" className="hover:underline">
+                Liderlik
+              </Link>
+              <Link href="/yonetim" className="hover:underline">
+                Yönetim
+              </Link>
               <Link href="/hakkinda" className="hover:underline">
                 Hakkında
               </Link>
